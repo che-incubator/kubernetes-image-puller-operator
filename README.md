@@ -263,15 +263,39 @@ make e2e E2E_INSTALL_METHOD=olm \
 
 The [`Publish to OperatorHub`](.github/workflows/publish-operatorhub.yml) workflow automates this step. From the `<RELEASE_VERSION>-release` branch it ensures forks of both repositories exist, copies the bundle, commits it with DCO sign-off and opens (or updates) the pull requests to [`community-operators`](https://github.com/k8s-operatorhub/community-operators/) and [`community-operators-prod`](https://github.com/redhat-openshift-ecosystem/community-operators-prod/).
 
-One-off prerequisites — the workflow fails without them:
+###### One-off setup
 
-- [ ] Create a personal access token. A classic token with the `repo` scope is the simplest option; a fine-grained token needs `Contents: Read and write` and `Pull requests: Read and write` on both OperatorHub repositories. The default `GITHUB_TOKEN` cannot push to your forks or open pull requests in other repositories.
-- [ ] Store it as the `OPERATORHUB_TOKEN` repository secret.
-- [ ] Set the `OPERATORHUB_GIT_NAME` and `OPERATORHUB_GIT_EMAIL` repository variables. They are used as the commit author and for the DCO sign-off, and must match the account that owns the token.
-- [ ] Make sure that account can push to its forks of both repositories. The workflow creates missing forks itself.
-- [ ] Dispatch the workflow once with `dry-run` enabled and review the commits it reports, then run it again with `dry-run` disabled. The `ref` input defaults to `<RELEASE_VERSION>-release`, so it must contain the bundle for that version.
+The workflow pushes the branch to a fork of each repository and opens the pull requests as the account that owns the token. By default it uses the existing `CHE_INCUBATOR_BOT_GITHUB_TOKEN` secret, a token for [`che-incubator-bot`](https://github.com/che-incubator-bot), the account that also opens the Eclipse Che OperatorHub pull requests. The forks are then owned by the bot, and nothing else has to be configured.
 
-**Manual equivalent**, if you prefer to run it locally:
+To publish from a different account, or if that token stops working:
+
+- [ ] Create a personal access token for the account that will own the forks: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, scope `repo`. Fine-grained tokens also work with `Contents: Read and write` and `Pull requests: Read and write` on both OperatorHub repositories, but the forks then have to be created once by hand. The default `GITHUB_TOKEN` cannot push to forks or open pull requests in other repositories.
+- [ ] Store it as the `OPERATORHUB_TOKEN` repository secret; it takes precedence over the bot token.
+- [ ] Optionally set the `OPERATORHUB_GIT_NAME` and `OPERATORHUB_GIT_EMAIL` repository variables to the commit identity used when the workflow inputs do not override them.
+- [ ] Make sure the account can push to its forks of both repositories. The workflow creates missing forks itself.
+
+Repository secrets and variables can only be changed by repository administrators.
+
+###### Publish a version
+
+1. Open **Actions → Publish to OperatorHub → Run workflow**, on the `main` branch.
+2. Enter the version. Do not change `ref` unless the bundle is on a different branch or tag.
+3. Enter your name and email in `git-name` and `git-email`, unless the repository variables already hold them. Use the identity of the person releasing: it becomes the commit author and the DCO sign-off.
+4. Run the workflow with `dry-run` enabled (the default). It prepares both commits and prints them without pushing anything.
+5. Check the two commits, then run the workflow again with `dry-run` disabled.
+
+| Input | Required | Description |
+|---|---|---|
+| `version` | yes | Version to publish, in `X.Y.Z` format. The bundle must already exist on the release branch. |
+| `ref` | no | Branch or tag with the bundle. Defaults to `<version>-release`. |
+| `fork-owner` | no | Account that owns the forks. Defaults to the account that owns `OPERATORHUB_TOKEN`. |
+| `git-name` | no | Commit author name. Defaults to `OPERATORHUB_GIT_NAME`. |
+| `git-email` | no | Commit author email, also used for the DCO sign-off. Defaults to `OPERATORHUB_GIT_EMAIL`. |
+| `dry-run` | no | Prepare the commits without pushing or opening pull requests. Defaults to `true`. |
+
+The workflow is safe to rerun: the same version updates the same branch and pull requests. The commit author and the DCO sign-off always use the same identity, so they cannot drift apart; the pull request itself is opened by the token's account.
+
+**Manual equivalent**, if you prefer to run it locally (`gh` must be authenticated as the account that owns the forks):
 
 ```bash
 ./hack/publish-operatorhub.sh --version <RELEASE_VERSION> --dry-run   # prepare the commits and review them

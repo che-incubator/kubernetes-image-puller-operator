@@ -92,6 +92,12 @@ The OLM bundle package name is `kubernetes-imagepuller-operator` (no hyphen betw
 
 - `config/kubernetes/` requires cert-manager for webhook TLS. `config/openshift/` uses OpenShift's service-serving-cert-signer instead.
 
+### Release Publication
+
+- **The token owns the forks and authors the pull request**: `hack/publish-operatorhub.sh` pushes to `<fork-owner>/community-operators[-prod]` and opens the pull request as the account behind the token. `CHE_INCUBATOR_BOT_GITHUB_TOKEN` (the `che-incubator-bot` account) is used by default and `OPERATORHUB_TOKEN` overrides it, so either token must belong to the account that owns the fork.
+- **Commit identity is per release, not per token**: the `git-name`/`git-email` workflow inputs, falling back to the `OPERATORHUB_GIT_NAME`/`OPERATORHUB_GIT_EMAIL` variables, set both the commit author and the DCO sign-off. Use the identity of the person releasing; a bot token with a human commit identity is what the existing OperatorHub pull requests look like.
+- **Publication is idempotent**: a rerun leases the push against the branch tip observed before the commit is prepared, reopens a closed pull request, skips a merged one and keeps the body of an existing pull request.
+
 ## CI Workflows
 
 | Workflow | Trigger | Purpose |
@@ -100,7 +106,7 @@ The OLM bundle package name is `kubernetes-imagepuller-operator` (no hyphen betw
 | `next-build.yml` | Push to `main` | Build and push `:next` image to quay.io |
 | `release.yml` | Manual dispatch | Tagged release |
 | `e2e.yml` | Pull requests, manual dispatch | Runs `hack/e2e.sh` on minikube; optionally verifies a published OLM bundle |
-| `publish-operatorhub.yml` | Manual dispatch | Runs `hack/publish-operatorhub.sh` to open the OperatorHub pull requests |
+| `publish-operatorhub.yml` | Manual dispatch | Runs `hack/publish-operatorhub.sh` to open the OperatorHub pull requests (fork owner, commit identity and dry run are inputs) |
 
 The Docker build runs `make test` inside the image build by default. The PR check workflow passes `SKIP_TESTS=true` to the Docker build since it runs tests separately.
 
