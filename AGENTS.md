@@ -96,7 +96,7 @@ The OLM bundle package name is `kubernetes-imagepuller-operator` (no hyphen betw
 
 - **The token owns the forks and authors the pull request**: `hack/publish-operatorhub.sh` pushes to `<fork-owner>/community-operators[-prod]` and opens the pull request as the account behind the token. `CHE_INCUBATOR_BOT_GITHUB_TOKEN` (the `che-incubator-bot` account) is used by default and `OPERATORHUB_TOKEN` overrides it, so either token must belong to the account that owns the fork.
 - **Commit identity is per release, not per token**: the `git-name`/`git-email` workflow inputs, falling back to the `OPERATORHUB_GIT_NAME`/`OPERATORHUB_GIT_EMAIL` variables, set both the commit author and the DCO sign-off. Use the identity of the person releasing; a bot token with a human commit identity is what the existing OperatorHub pull requests look like.
-- **Publication is idempotent**: a rerun leases the push against the branch tip observed before the commit is prepared, reopens a closed pull request, skips a merged one and keeps the body of an existing pull request.
+- **Publication is repeatable, not merge-safe**: a rerun resets `kip-<version>` to the upstream `main` tip and force-pushes with a lease against the tip it observed, so commits added to the fork branch since the previous run are replaced, including maintainer edits. It reopens a closed pull request, skips a merged one, keeps the body of an existing pull request, and only reuses a pull request when the fork owner stays the same.
 
 ## CI Workflows
 

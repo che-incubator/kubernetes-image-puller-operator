@@ -220,7 +220,7 @@ publish() {
 
   if [[ ${DRY_RUN} == "true" ]]; then
     log "dry run: showing changes for ${upstream}"
-    git -C "${dir}" show --stat --oneline HEAD | head -20
+    git -C "${dir}" show --stat HEAD
     log "dry run: skipping push and pull request for ${upstream}"
     return
   fi
