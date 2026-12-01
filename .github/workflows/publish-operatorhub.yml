@@ -24,6 +24,12 @@ on:
       fork-owner:
         description: GitHub user that owns the community-operators forks (defaults to the account that owns OPERATORHUB_TOKEN)
         required: false
+      git-name:
+        description: Commit author name (defaults to the OPERATORHUB_GIT_NAME variable)
+        required: false
+      git-email:
+        description: Commit author email, also used for the DCO sign-off (defaults to the OPERATORHUB_GIT_EMAIL variable)
+        required: false
       dry-run:
         description: Prepare the bundles without pushing or opening pull requests
         type: boolean
@@ -51,19 +57,20 @@ jobs:
 
       - name: Configure Git credentials for the fork push
         env:
-          GH_TOKEN: ${{ secrets.OPERATORHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPERATORHUB_TOKEN || secrets.CHE_INCUBATOR_BOT_GITHUB_TOKEN }}
         run: gh auth setup-git --hostname github.com
 
       - name: Copy the bundle into the OperatorHub repositories
         env:
-          # A personal access token is required: GITHUB_TOKEN cannot push to the
-          # forks or open pull requests in other repositories.
-          GH_TOKEN: ${{ secrets.OPERATORHUB_TOKEN }}
+          # OPERATORHUB_TOKEN overrides the che-incubator-bot token already
+          # stored in this repository. GITHUB_TOKEN cannot push to the forks or
+          # open pull requests in other repositories.
+          GH_TOKEN: ${{ secrets.OPERATORHUB_TOKEN || secrets.CHE_INCUBATOR_BOT_GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ inputs.version }}
           REQUESTED_FORK_OWNER: ${{ inputs.fork-owner }}
           DRY_RUN: ${{ inputs.dry-run }}
-          GIT_NAME: ${{ vars.OPERATORHUB_GIT_NAME }}
-          GIT_EMAIL: ${{ vars.OPERATORHUB_GIT_EMAIL }}
+          GIT_NAME: ${{ inputs.git-name || vars.OPERATORHUB_GIT_NAME }}
+          GIT_EMAIL: ${{ inputs.git-email || vars.OPERATORHUB_GIT_EMAIL }}
         run: |
           args=(--version "${RELEASE_VERSION}"
                 --work-dir "${RUNNER_TEMP}/operatorhub"
