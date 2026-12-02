@@ -30,6 +30,7 @@ export PATH="${REPO_ROOT}/bin:${PATH}"
 NAMESPACE="kubernetes-image-puller-operator"
 INSTALL_METHOD="deploy"
 BUNDLE_IMAGE=""
+OPERATOR_IMAGE="${OPERATOR_IMAGE:-}"
 CR_NAME="image-puller"
 CR_IMAGES=""
 TIMEOUT_SECONDS=600
@@ -48,6 +49,10 @@ Options:
   --install-method deploy|olm   How to install the operator (default: deploy)
   --namespace NAMESPACE         Namespace to install into (default: ${NAMESPACE})
   --bundle-image IMAGE          Bundle image for --install-method olm
+  --operator-image IMAGE        Operator image to deploy with --install-method
+                                deploy (default: the image pinned in config/)
+                                The image must already be available in the
+                                cluster, because it is never pulled.
   --cr-name NAME                Name of the KubernetesImagePuller CR (default: ${CR_NAME})
   --images LIST                 Value for spec.images, overriding the sample CR
   --timeout SECONDS             Timeout for each wait (default: ${TIMEOUT_SECONDS})
@@ -71,6 +76,7 @@ parse_args() {
       '--install-method') INSTALL_METHOD="$2"; shift 2;;
       '--namespace') NAMESPACE="$2"; shift 2;;
       '--bundle-image') BUNDLE_IMAGE="$2"; shift 2;;
+      '--operator-image') OPERATOR_IMAGE="$2"; shift 2;;
       '--cr-name') CR_NAME="$2"; shift 2;;
       '--images') CR_IMAGES="$2"; shift 2;;
       '--timeout') TIMEOUT_SECONDS="$2"; shift 2;;
@@ -87,6 +93,10 @@ parse_args() {
 
   if [[ ${INSTALL_METHOD} == "olm" && -z ${BUNDLE_IMAGE} ]]; then
     fail "--bundle-image is required with --install-method olm"
+  fi
+
+  if [[ ${INSTALL_METHOD} == "olm" && -n ${OPERATOR_IMAGE} ]]; then
+    fail "--operator-image can only be used with --install-method deploy"
   fi
 }
 
@@ -193,8 +203,19 @@ install_operator() {
 
   case ${INSTALL_METHOD} in
     deploy)
-      log "deploying the operator from ${REPO_ROOT} ($(detect_platform))"
-      (cd "${REPO_ROOT}" && make deploy)
+      if [[ -n ${OPERATOR_IMAGE} ]]; then
+        log "deploying the operator image ${OPERATOR_IMAGE} from ${REPO_ROOT} ($(detect_platform))"
+        (cd "${REPO_ROOT}" && IMG="${OPERATOR_IMAGE}" make deploy)
+        # The default manifests pull the operator image on every start. A local
+        # verification image is loaded into the cluster and cannot be pulled, so
+        # switch the deployment to the already loaded copy.
+        kubectl patch deployment kubernetes-image-puller-operator-manager -n "${NAMESPACE}" \
+          --type=strategic \
+          -p '{"spec":{"template":{"spec":{"containers":[{"name":"kubernetes-image-puller-operator","imagePullPolicy":"IfNotPresent"}]}}}}' >/dev/null
+      else
+        log "deploying the operator from ${REPO_ROOT} ($(detect_platform))"
+        (cd "${REPO_ROOT}" && make deploy)
+      fi
       ;;
     olm)
       command -v operator-sdk >/dev/null 2>&1 || fail "operator-sdk is required for --install-method olm"
@@ -274,7 +295,7 @@ verify_update() {
 
   log "updating the CR and checking the change propagates"
   kubectl patch kubernetesimagepuller "${CR_NAME}" -n "${NAMESPACE}" --type=merge \
-    -p '{"spec":{"cachingIntervalHours":"7","cachingMemoryLimit":"27Mi"}}' >/dev/null
+    -p '{"spec":{"cachingIntervalHours":7,"cachingMemoryLimit":"27Mi"}}' >/dev/null
 
   wait_for "the ConfigMap to reflect cachingIntervalHours=7" \
     "[[ \$(kubectl get configmap ${configmap} -n ${NAMESPACE} -o jsonpath='{.data.CACHING_INTERVAL_HOURS}') == 7 ]]"
