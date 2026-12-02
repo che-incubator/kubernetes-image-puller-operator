@@ -269,7 +269,7 @@ The workflow pushes the branch to a fork of each repository and opens the pull r
 
 To publish from a different account, or if that token stops working:
 
-- [ ] Create a personal access token for the account that will own the forks: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, scope `repo`. Fine-grained tokens also work with `Contents: Read and write` and `Pull requests: Read and write` on both OperatorHub repositories, but the forks then have to be created once by hand. The default `GITHUB_TOKEN` cannot push to forks or open pull requests in other repositories.
+- [ ] Create a personal access token for the account that will own the forks: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, scope `repo`. Fine-grained tokens belong to a single resource owner, so they cannot grant access to both OperatorHub repositories. The default `GITHUB_TOKEN` cannot push to forks or open pull requests in other repositories.
 - [ ] Store it as the `OPERATORHUB_TOKEN` repository secret; it takes precedence over the bot token.
 - [ ] Optionally set the `OPERATORHUB_GIT_NAME` and `OPERATORHUB_GIT_EMAIL` repository variables to the commit identity used when the workflow inputs do not override them.
 - [ ] Make sure the account can push to its forks of both repositories. The workflow creates missing forks itself.
@@ -281,19 +281,19 @@ Repository secrets and variables can only be changed by repository administrator
 1. Open **Actions → Publish to OperatorHub → Run workflow**, on the `main` branch.
 2. Enter the version. Do not change `ref` unless the bundle is on a different branch or tag.
 3. Enter your name and email in `git-name` and `git-email`, unless the repository variables already hold them. Use the identity of the person releasing: it becomes the commit author and the DCO sign-off.
-4. Run the workflow with `dry-run` enabled (the default). It prepares both commits and prints them without pushing anything.
-5. Check the two commits, then run the workflow again with `dry-run` disabled.
+4. Run the workflow with `dry-run` enabled (the default). It prepares both commits and prints each one, including its author, message and DCO sign-off, without pushing anything.
+5. Check the output, then run the workflow again with `dry-run` disabled.
 
 | Input | Required | Description |
 |---|---|---|
 | `version` | yes | Version to publish, in `X.Y.Z` format. The bundle must already exist on the release branch. |
 | `ref` | no | Branch or tag with the bundle. Defaults to `<version>-release`. |
-| `fork-owner` | no | Account that owns the forks. Defaults to the account that owns `OPERATORHUB_TOKEN`. |
+| `fork-owner` | no | Account that owns the forks. Defaults to the account the active token belongs to (`OPERATORHUB_TOKEN` when set, otherwise the bot token). |
 | `git-name` | no | Commit author name. Defaults to `OPERATORHUB_GIT_NAME`. |
 | `git-email` | no | Commit author email, also used for the DCO sign-off. Defaults to `OPERATORHUB_GIT_EMAIL`. |
 | `dry-run` | no | Prepare the commits without pushing or opening pull requests. Defaults to `true`. |
 
-The workflow is safe to rerun: the same version updates the same branch and pull requests. The commit author and the DCO sign-off always use the same identity, so they cannot drift apart; the pull request itself is opened by the token's account.
+Reruns reuse the same branch and pull requests only while the same token account — and therefore the same fork owner — is used; switching accounts opens new pull requests against the same upstream. A rerun replaces any commits pushed to the fork branch since the previous run, including maintainer edits. The commit author and the DCO sign-off always use the same identity, so they cannot drift apart.
 
 **Manual equivalent**, if you prefer to run it locally (`gh` must be authenticated as the account that owns the forks):
 
