@@ -71,12 +71,20 @@ jobs:
           kubectl apply --validate=false -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.3/cert-manager.yaml
           kubectl wait --for=condition=Available deployment --all -n cert-manager --timeout=300s
 
+      - name: Build the operator image
+        run: |
+          docker build -f build/Dockerfile --build-arg SKIP_TESTS=true \
+            -t kubernetes-image-puller-operator:e2e .
+          minikube image load kubernetes-image-puller-operator:e2e
+
       - name: Verify the release with the kustomize manifests
         env:
           E2E_IMAGES: ${{ inputs.images || 'pause=registry.k8s.io/pause:3.9' }}
+          E2E_OPERATOR_IMAGE: kubernetes-image-puller-operator:e2e
         run: |
           ./hack/e2e.sh \
             --install-method deploy \
+            --operator-image "${E2E_OPERATOR_IMAGE}" \
             --images "${E2E_IMAGES}" \
             --artifact-dir "${RUNNER_TEMP}/e2e-artifacts"
 
