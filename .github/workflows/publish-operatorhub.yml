@@ -22,7 +22,7 @@ on:
         description: Branch or tag with the release bundle (defaults to <version>-release)
         required: false
       fork-owner:
-        description: GitHub user that owns the community-operators forks (defaults to the account the token in use belongs to)
+        description: GitHub organization or user that owns the community-operators forks (defaults to che-incubator)
         required: false
       git-name:
         description: Commit author name (defaults to the OPERATORHUB_GIT_NAME variable)
