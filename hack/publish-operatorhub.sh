@@ -114,11 +114,20 @@ preflight() {
 verify_fork() {
   local upstream=$1
   local name=${upstream#*/}
-  local parent
-  parent="$(gh api "repos/${FORK_OWNER}/${name}" --jq '.parent.full_name' 2>/dev/null)" || \
-    fail "fork ${FORK_OWNER}/${name} does not exist. Create it from ${upstream} and give the token account push access, or pass --fork-owner with a fork that exists."
+  local response is_fork parent
+  if ! response="$(gh api "repos/${FORK_OWNER}/${name}" --jq '[.fork, (.parent.full_name // "")] | @tsv' 2>&1)"; then
+    case ${response} in
+      *'HTTP 404'*)
+        fail "fork ${FORK_OWNER}/${name} does not exist. Create it from ${upstream} and give the token account push access, or pass --fork-owner with a fork that exists." ;;
+      *)
+        fail "unable to verify ${FORK_OWNER}/${name}: ${response}" ;;
+    esac
+  fi
+  IFS=$'\t' read -r is_fork parent <<<"${response}"
+  [[ ${is_fork} == "true" ]] || \
+    fail "${FORK_OWNER}/${name} is not a fork; expected a fork of ${upstream}"
   [[ ${parent} == "${upstream}" ]] || \
-    fail "${FORK_OWNER}/${name} is not a fork of ${upstream}"
+    fail "${FORK_OWNER}/${name} is a fork of ${parent}, not ${upstream}"
   log "using fork ${FORK_OWNER}/${name}"
 }
 
@@ -239,9 +248,17 @@ publish() {
   local number=""
   number="$(gh pr view "${selector}" --repo "${upstream}" --json number --jq .number 2>/dev/null)" || true
   if [[ -z ${number} ]]; then
+    # `gh pr create --head` relies on a GraphQL field that cannot identify an
+    # organization-owned fork. The REST endpoint takes the head repository
+    # explicitly, which the CLI has no flag for yet (cli/cli#10093).
     log "opening pull request against ${upstream}"
-    gh pr create --repo "${upstream}" --base main --head "${selector}" \
-      --title "${subject}" --body-file "${body}"
+    gh api --method POST "repos/${upstream}/pulls" \
+      -f head="${selector}" \
+      -f head_repo="${FORK_OWNER}/${name}" \
+      -f base="main" \
+      -f title="${subject}" \
+      -F body=@"${body}" \
+      --jq '.html_url'
     rm -f "${body}"
     return
   fi
