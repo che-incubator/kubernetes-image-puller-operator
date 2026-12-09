@@ -12,7 +12,8 @@
 #
 # Publishes a released bundle to OperatorHub by copying it into the
 # community-operators and community-operators-prod repositories, committing it
-# on a branch in a fork and opening (or updating) the two pull requests.
+# on a branch in the che-incubator forks and opening (or updating) the two pull
+# requests.
 #
 # Run this from the release branch of this repository, after the bundle for the
 # requested version has been committed there.
@@ -31,6 +32,10 @@ YQ_PATH=""
 
 UPSTREAM_COMMUNITY_OPERATORS="k8s-operatorhub/community-operators"
 UPSTREAM_COMMUNITY_OPERATORS_PROD="redhat-openshift-ecosystem/community-operators-prod"
+# The forks are owned by the che-incubator organization, like the eclipse-che
+# ones, so publishing does not depend on a personal fork of whoever holds the
+# token.
+DEFAULT_FORK_OWNER="che-incubator"
 
 usage() {
   cat <<'EOF'
@@ -38,8 +43,8 @@ Usage: hack/publish-operatorhub.sh --version X.Y.Z [options]
 
 Options:
   --version X.Y.Z     Version to publish (must match the bundle in this checkout)
-  --fork-owner USER   GitHub user that owns the forks (default: the account
-                      authenticated by gh)
+  --fork-owner OWNER  GitHub organization or user that owns the forks
+                      (default: che-incubator)
   --work-dir DIR      Where to clone the OperatorHub repositories
   --git-name NAME     Author name for the commit (default: git config user.name)
   --git-email EMAIL   Author email for the commit (default: git config user.email)
@@ -74,10 +79,7 @@ parse_args() {
   [[ -n ${VERSION} ]] || { usage; fail "--version is required"; }
   [[ ${VERSION} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "--version must look like X.Y.Z"
 
-  if [[ -z ${FORK_OWNER} ]]; then
-    command -v gh >/dev/null 2>&1 || fail "gh is required (or pass --fork-owner)"
-    FORK_OWNER="$(gh api user --jq .login)"
-  fi
+  FORK_OWNER="${FORK_OWNER:-${DEFAULT_FORK_OWNER}}"
 
   GIT_NAME="${GIT_NAME:-$(git config --global user.name || true)}"
   GIT_EMAIL="${GIT_EMAIL:-$(git config --global user.email || true)}"
@@ -109,21 +111,24 @@ preflight() {
   WORK_DIR="$(cd "${WORK_DIR}" && pwd -P)"
 }
 
-ensure_fork() {
+verify_fork() {
   local upstream=$1
   local name=${upstream#*/}
-  if gh repo view "${FORK_OWNER}/${name}" >/dev/null 2>&1; then
-    log "fork ${FORK_OWNER}/${name} already exists"
-  else
-    log "creating fork ${FORK_OWNER}/${name}"
-    (cd "${WORK_DIR}" && gh repo fork "${upstream}" --clone=false >/dev/null)
-    # Fork creation is asynchronous; give GitHub a moment to serve the repo.
-    for _ in $(seq 1 30); do
-      gh repo view "${FORK_OWNER}/${name}" >/dev/null 2>&1 && break
-      sleep 2
-    done
+  local response is_fork parent
+  if ! response="$(gh api "repos/${FORK_OWNER}/${name}" --jq '[.fork, (.parent.full_name // "")] | @tsv' 2>&1)"; then
+    case ${response} in
+      *'HTTP 404'*)
+        fail "fork ${FORK_OWNER}/${name} does not exist. Create it from ${upstream} and give the token account push access, or pass --fork-owner with a fork that exists." ;;
+      *)
+        fail "unable to verify ${FORK_OWNER}/${name}: ${response}" ;;
+    esac
   fi
-  gh repo view "${FORK_OWNER}/${name}" >/dev/null 2>&1 || fail "fork ${FORK_OWNER}/${name} is not available"
+  IFS=$'\t' read -r is_fork parent <<<"${response}"
+  [[ ${is_fork} == "true" ]] || \
+    fail "${FORK_OWNER}/${name} is not a fork; expected a fork of ${upstream}"
+  [[ ${parent} == "${upstream}" ]] || \
+    fail "${FORK_OWNER}/${name} is a fork of ${parent}, not ${upstream}"
+  log "using fork ${FORK_OWNER}/${name}"
 }
 
 prepare_checkout() {
@@ -205,7 +210,7 @@ publish() {
   local dir="${WORK_DIR}/${name}"
   local branch="kip-${VERSION}"
 
-  ensure_fork "${upstream}"
+  verify_fork "${upstream}"
   prepare_checkout "${upstream}" "${dir}" "${branch}"
 
   # Capture the tip of the fork branch before preparing the replacement commit.
@@ -243,9 +248,17 @@ publish() {
   local number=""
   number="$(gh pr view "${selector}" --repo "${upstream}" --json number --jq .number 2>/dev/null)" || true
   if [[ -z ${number} ]]; then
+    # `gh pr create --head` relies on a GraphQL field that cannot identify an
+    # organization-owned fork. The REST endpoint takes the head repository
+    # explicitly, which the CLI has no flag for yet (cli/cli#10093).
     log "opening pull request against ${upstream}"
-    gh pr create --repo "${upstream}" --base main --head "${selector}" \
-      --title "${subject}" --body-file "${body}"
+    gh api --method POST "repos/${upstream}/pulls" \
+      -f head="${selector}" \
+      -f head_repo="${FORK_OWNER}/${name}" \
+      -f base="main" \
+      -f title="${subject}" \
+      -F body=@"${body}" \
+      --jq '.html_url'
     rm -f "${body}"
     return
   fi

@@ -22,7 +22,7 @@ on:
         description: Branch or tag with the release bundle (defaults to <version>-release)
         required: false
       fork-owner:
-        description: GitHub user that owns the community-operators forks (defaults to the account the token in use belongs to)
+        description: GitHub organization or user that owns the community-operators forks (defaults to che-incubator)
         required: false
       git-name:
         description: Commit author name (defaults to the OPERATORHUB_GIT_NAME variable)
@@ -67,7 +67,7 @@ jobs:
           # open pull requests in other repositories.
           GH_TOKEN: ${{ secrets.OPERATORHUB_TOKEN || secrets.CHE_INCUBATOR_BOT_GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ inputs.version }}
-          REQUESTED_FORK_OWNER: ${{ inputs.fork-owner }}
+          REQUESTED_FORK_OWNER: ${{ inputs.fork-owner || 'che-incubator' }}
           DRY_RUN: ${{ inputs.dry-run }}
           GIT_NAME: ${{ inputs.git-name || vars.OPERATORHUB_GIT_NAME }}
           GIT_EMAIL: ${{ inputs.git-email || vars.OPERATORHUB_GIT_EMAIL }}

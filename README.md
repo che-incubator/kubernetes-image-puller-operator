@@ -261,18 +261,18 @@ make e2e E2E_INSTALL_METHOD=olm \
 
 ##### Step 4: Publish to OperatorHub
 
-The [`Publish to OperatorHub`](.github/workflows/publish-operatorhub.yml) workflow automates this step. From the `<RELEASE_VERSION>-release` branch it ensures forks of both repositories exist, copies the bundle, commits it with DCO sign-off and opens (or updates) the pull requests to [`community-operators`](https://github.com/k8s-operatorhub/community-operators/) and [`community-operators-prod`](https://github.com/redhat-openshift-ecosystem/community-operators-prod/).
+The [`Publish to OperatorHub`](.github/workflows/publish-operatorhub.yml) workflow automates this step. From the `<RELEASE_VERSION>-release` branch it pushes a branch to the `che-incubator` forks of both repositories, copies the bundle, commits it with DCO sign-off and opens (or updates) the pull requests to [`community-operators`](https://github.com/k8s-operatorhub/community-operators/) and [`community-operators-prod`](https://github.com/redhat-openshift-ecosystem/community-operators-prod/).
 
 ###### One-off setup
 
-The workflow pushes the branch to a fork of each repository and opens the pull requests as the account that owns the token. By default it uses the existing `CHE_INCUBATOR_BOT_GITHUB_TOKEN` secret, a token for [`che-incubator-bot`](https://github.com/che-incubator-bot), the account that also opens the Eclipse Che OperatorHub pull requests. The forks are then owned by the bot, and nothing else has to be configured.
+The workflow pushes the branch to the pre-existing [`che-incubator/community-operators`](https://github.com/che-incubator/community-operators) and [`che-incubator/community-operators-prod`](https://github.com/che-incubator/community-operators-prod) forks and opens the pull requests as the account behind the token. This mirrors how the Eclipse Che Operator publishes. By default it uses the existing `CHE_INCUBATOR_BOT_GITHUB_TOKEN` secret, a token for [`che-incubator-bot`](https://github.com/che-incubator-bot), the account that also opens the Eclipse Che OperatorHub pull requests. The forks belong to the organization, not to the token account, so nothing has to be recreated when that account changes.
 
-To publish from a different account, or if that token stops working:
+To publish with a different token, or if that token stops working:
 
-- [ ] Create a personal access token for the account that will own the forks: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, scope `repo`. Fine-grained tokens belong to a single resource owner, so they cannot grant access to both OperatorHub repositories. The default `GITHUB_TOKEN` cannot push to forks or open pull requests in other repositories.
+- [ ] Create a personal access token for an account that can push to both forks and open pull requests against the upstream repositories: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, scope `repo`. The default `GITHUB_TOKEN` cannot push to forks or open pull requests in other repositories.
 - [ ] Store it as the `OPERATORHUB_TOKEN` repository secret; it takes precedence over the bot token.
 - [ ] Optionally set the `OPERATORHUB_GIT_NAME` and `OPERATORHUB_GIT_EMAIL` repository variables to the commit identity used when the workflow inputs do not override them.
-- [ ] Make sure the account can push to its forks of both repositories. The workflow creates missing forks itself.
+- [ ] Make sure the token account has write access to both `che-incubator` forks. The workflow does not create forks; pass `fork-owner` only to publish from a different fork.
 
 Repository secrets and variables can only be changed by repository administrators.
 
@@ -288,18 +288,18 @@ Repository secrets and variables can only be changed by repository administrator
 |---|---|---|
 | `version` | yes | Version to publish, in `X.Y.Z` format. The bundle must already exist on the release branch. |
 | `ref` | no | Branch or tag with the bundle. Defaults to `<version>-release`. |
-| `fork-owner` | no | Account that owns the forks. Defaults to the account the active token belongs to (`OPERATORHUB_TOKEN` when set, otherwise the bot token). |
+| `fork-owner` | no | Organization or user that owns the forks. Defaults to `che-incubator`. |
 | `git-name` | no | Commit author name. Defaults to `OPERATORHUB_GIT_NAME`. |
 | `git-email` | no | Commit author email, also used for the DCO sign-off. Defaults to `OPERATORHUB_GIT_EMAIL`. |
 | `dry-run` | no | Prepare the commits without pushing or opening pull requests. Defaults to `true`. |
 
-Reruns reuse the same branch and pull requests only while the same token account — and therefore the same fork owner — is used; switching accounts opens new pull requests against the same upstream. A rerun replaces any commits pushed to the fork branch since the previous run, including maintainer edits. The commit author and the DCO sign-off always use the same identity, so they cannot drift apart.
+Reruns reuse the same branch and pull requests, as long as the fork owner stays the same; switching `fork-owner` opens new pull requests against the same upstream. A rerun replaces any commits pushed to the fork branch since the previous run, including maintainer edits. The commit author and the DCO sign-off always use the same identity, so they cannot drift apart.
 
-**Manual equivalent**, if you prefer to run it locally (`gh` must be authenticated as the account that owns the forks):
+**Manual equivalent**, if you prefer to run it locally (`gh` must be authenticated with a token that can push to the `che-incubator` forks):
 
 ```bash
 ./hack/publish-operatorhub.sh --version <RELEASE_VERSION> --dry-run   # prepare the commits and review them
-./hack/publish-operatorhub.sh --version <RELEASE_VERSION>             # push to your forks and open the pull requests
+./hack/publish-operatorhub.sh --version <RELEASE_VERSION>             # push to the forks and open the pull requests
 ```
 
 The script wraps the older, fully manual flow, which it replaces:
