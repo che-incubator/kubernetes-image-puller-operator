@@ -27,10 +27,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/events"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -715,6 +717,77 @@ func TestCreatesConfigMap(t *testing.T) {
 					"IMAGE_PULL_SECRETS":     "",
 					"AFFINITY":               "{}",
 					"TOLERATIONS":            "[]",
+					"KIP_IMAGE":              defaultImagePullerImage,
+					"NAMESPACE":              "test",
+				},
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace:       namespace,
+					Name:            defaultConfigMapName,
+					ResourceVersion: "1",
+					Labels:          map[string]string{"app": defaults.AppLabelValue},
+					OwnerReferences: []metav1.OwnerReference{defaultCROwnerReference},
+				},
+			},
+			got: &corev1.ConfigMap{},
+		},
+		{
+			name: "typed spec fields are serialized into the configmap",
+			cr: &chev1alpha1.KubernetesImagePuller{
+				TypeMeta: metav1.TypeMeta{
+					Kind:       "KubernetesImagePuller",
+					APIVersion: chev1alpha1.GroupVersion.String(),
+				},
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-puller",
+					Namespace: namespace,
+				},
+				Spec: chev1alpha1.KubernetesImagePullerSpec{
+					ConfigMapName:        defaultConfigMapName,
+					DeploymentName:       defaultDeploymentName,
+					CachingIntervalHours: ptr.To(int32(2)),
+					CachingMemoryRequest: ptr.To(resource.MustParse("10Mi")),
+					CachingMemoryLimit:   ptr.To(resource.MustParse("20Mi")),
+					CachingCpuRequest:    ptr.To(resource.MustParse("0.05")),
+					CachingCpuLimit:      ptr.To(resource.MustParse("0.2")),
+					NodeSelector:         map[string]string{"disktype": "ssd"},
+					ImagePullSecrets: []corev1.LocalObjectReference{
+						{Name: "secret-a"},
+						{Name: "secret-b"},
+					},
+					Affinity: &corev1.Affinity{
+						NodeAffinity: &corev1.NodeAffinity{
+							RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
+								NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+									MatchExpressions: []corev1.NodeSelectorRequirement{{
+										Key:      "kubernetes.io/os",
+										Operator: corev1.NodeSelectorOpIn,
+										Values:   []string{"linux"},
+									}},
+								}},
+							},
+						},
+					},
+					Tolerations: []corev1.Toleration{{
+						Key:      "key1",
+						Operator: corev1.TolerationOpEqual,
+						Value:    "value1",
+						Effect:   corev1.TaintEffectNoSchedule,
+					}},
+				},
+			},
+			want: &corev1.ConfigMap{
+				Data: map[string]string{
+					"CACHING_INTERVAL_HOURS": "2",
+					"CACHING_MEMORY_LIMIT":   "20Mi",
+					"CACHING_MEMORY_REQUEST": "10Mi",
+					"CACHING_CPU_LIMIT":      "200m",
+					"CACHING_CPU_REQUEST":    "50m",
+					"IMAGES":                 "che-code=quay.io/che-incubator/che-code:next;base-developer-image=quay.io/devfile/base-developer-image:ubi9-latest",
+					"DAEMONSET_NAME":         defaults.DaemonSetName,
+					"NODE_SELECTOR":          `{"disktype":"ssd"}`,
+					"IMAGE_PULL_SECRETS":     "secret-a;secret-b",
+					"AFFINITY":               `{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/os","operator":"In","values":["linux"]}]}]}}}`,
+					"TOLERATIONS":            `[{"key":"key1","operator":"Equal","value":"value1","effect":"NoSchedule"}]`,
 					"KIP_IMAGE":              defaultImagePullerImage,
 					"NAMESPACE":              "test",
 				},

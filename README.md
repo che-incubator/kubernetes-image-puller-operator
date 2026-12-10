@@ -27,11 +27,25 @@ spec:
   daemonsetName: k8s-image-puller # the name of subsequent daemonsets created by the kubernetes-image-puller
   images: >- # the list of images to pre-pull
     che-code=quay.io/che-incubator/che-code:next;base-developer-image=quay.io/devfile/base-developer-image:ubi9-latest
-  cachingIntervalHours: '2' # number of hours between health checks
-  cachingMemoryRequest: '10Mi' # the memory request for each pre-pulled image
-  cachingMemoryLimit: '20Mi' # the memory limit for each pre-pulled image
-  nodeSelector: '{}' # node selector applied to pods created by the daemonset
+  cachingIntervalHours: 2 # number of hours between health checks
+  cachingMemoryRequest: 10Mi # the memory request for each pre-pulled image
+  cachingMemoryLimit: 20Mi # the memory limit for each pre-pulled image
+  cachingCPURequest: 50m # the CPU request for each pre-pulled image
+  cachingCPULimit: 200m # the CPU limit for each pre-pulled image
+  nodeSelector: # node selector applied to pods created by the daemonset
+    kubernetes.io/os: linux
+  imagePullSecrets: # secrets used by the daemonset pods to pull images
+    - name: my-pull-secret
+  tolerations: # tolerations applied to pods created by the daemonset
+    - key: node-role.kubernetes.io/infra
+      operator: Exists
+      effect: NoSchedule
 ```
+
+> `nodeSelector`, `affinity`, `tolerations`, `imagePullSecrets` and `cachingIntervalHours` used to be
+> plain strings. Custom resources that still use the string form are still accepted, but the operator
+> logs a deprecation warning until they are rewritten in the typed form shown above. This compatibility
+> shim is temporary and will be removed in a future release.
 
 ### Installing The Operator
 
