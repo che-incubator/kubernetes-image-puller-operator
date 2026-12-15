@@ -13,7 +13,10 @@
 package config
 
 import (
+	"encoding/json"
 	"reflect"
+	"strconv"
+	"strings"
 
 	chev1alpha1 "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
 	"github.com/che-incubator/kubernetes-image-puller-operator/pkg/defaults"
@@ -72,36 +75,39 @@ func ConfigMapsDiffer(new, old *corev1.ConfigMap) bool {
 	return true
 }
 
+// mergeConfigMapWithCR copies the fields set on the custom resource into the
+// ConfigMap consumed by kubernetes-image-puller. The downstream reads plain
+// environment-style strings, so the typed spec fields are serialized here.
 func mergeConfigMapWithCR(instance *chev1alpha1.KubernetesImagePuller, defaultConfigMap *corev1.ConfigMap) *corev1.ConfigMap {
 	if instance.Spec.Images != "" {
 		defaultConfigMap.Data["IMAGES"] = instance.Spec.Images
 	}
-	if instance.Spec.CachingIntervalHours != "" {
-		defaultConfigMap.Data["CACHING_INTERVAL_HOURS"] = instance.Spec.CachingIntervalHours
+	if hours := instance.Spec.CachingIntervalHours; hours != nil {
+		defaultConfigMap.Data["CACHING_INTERVAL_HOURS"] = strconv.FormatInt(int64(*hours), 10)
 	}
-	if instance.Spec.CachingMemoryRequest != "" {
-		defaultConfigMap.Data["CACHING_MEMORY_REQUEST"] = instance.Spec.CachingMemoryRequest
+	if quantity := instance.Spec.CachingMemoryRequest; quantity != nil {
+		defaultConfigMap.Data["CACHING_MEMORY_REQUEST"] = quantity.String()
 	}
-	if instance.Spec.CachingMemoryLimit != "" {
-		defaultConfigMap.Data["CACHING_MEMORY_LIMIT"] = instance.Spec.CachingMemoryLimit
+	if quantity := instance.Spec.CachingMemoryLimit; quantity != nil {
+		defaultConfigMap.Data["CACHING_MEMORY_LIMIT"] = quantity.String()
 	}
-	if instance.Spec.CachingCpuRequest != "" {
-		defaultConfigMap.Data["CACHING_CPU_REQUEST"] = instance.Spec.CachingCpuRequest
+	if quantity := instance.Spec.CachingCpuRequest; quantity != nil {
+		defaultConfigMap.Data["CACHING_CPU_REQUEST"] = quantity.String()
 	}
-	if instance.Spec.CachingCpuLimit != "" {
-		defaultConfigMap.Data["CACHING_CPU_LIMIT"] = instance.Spec.CachingCpuLimit
+	if quantity := instance.Spec.CachingCpuLimit; quantity != nil {
+		defaultConfigMap.Data["CACHING_CPU_LIMIT"] = quantity.String()
 	}
-	if instance.Spec.NodeSelector != "" {
-		defaultConfigMap.Data["NODE_SELECTOR"] = instance.Spec.NodeSelector
+	if len(instance.Spec.NodeSelector) > 0 {
+		setJSONField(defaultConfigMap.Data, "NODE_SELECTOR", instance.Spec.NodeSelector)
 	}
-	if instance.Spec.ImagePullSecrets != "" {
-		defaultConfigMap.Data["IMAGE_PULL_SECRETS"] = instance.Spec.ImagePullSecrets
+	if len(instance.Spec.ImagePullSecrets) > 0 {
+		defaultConfigMap.Data["IMAGE_PULL_SECRETS"] = joinSecretNames(instance.Spec.ImagePullSecrets)
 	}
-	if instance.Spec.Affinity != "" {
-		defaultConfigMap.Data["AFFINITY"] = instance.Spec.Affinity
+	if instance.Spec.Affinity != nil {
+		setJSONField(defaultConfigMap.Data, "AFFINITY", instance.Spec.Affinity)
 	}
-	if instance.Spec.Tolerations != "" {
-		defaultConfigMap.Data["TOLERATIONS"] = instance.Spec.Tolerations
+	if len(instance.Spec.Tolerations) > 0 {
+		setJSONField(defaultConfigMap.Data, "TOLERATIONS", instance.Spec.Tolerations)
 	}
 	if instance.Spec.DaemonsetName != "" {
 		defaultConfigMap.Data["DAEMONSET_NAME"] = instance.Spec.DaemonsetName
@@ -110,4 +116,25 @@ func mergeConfigMapWithCR(instance *chev1alpha1.KubernetesImagePuller, defaultCo
 	defaultConfigMap.Data["KIP_IMAGE"] = instance.GetImagePullerImage()
 
 	return defaultConfigMap
+}
+
+// setJSONField renders a Kubernetes API type as the JSON string
+// kubernetes-image-puller expects in a ConfigMap key. The values passed here
+// are plain structs with JSON tags, so marshalling cannot fail.
+func setJSONField(data map[string]string, key string, value interface{}) {
+	serialized, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	data[key] = string(serialized)
+}
+
+// joinSecretNames renders the image pull secrets as the semicolon-separated
+// list of secret names kubernetes-image-puller expects.
+func joinSecretNames(secrets []corev1.LocalObjectReference) string {
+	names := make([]string, 0, len(secrets))
+	for _, secret := range secrets {
+		names = append(names, secret.Name)
+	}
+	return strings.Join(names, ";")
 }

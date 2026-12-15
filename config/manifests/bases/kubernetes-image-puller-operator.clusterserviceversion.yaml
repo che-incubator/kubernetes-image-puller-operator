@@ -33,17 +33,25 @@ spec:
         name: ""
         version: apps/v1
       specDescriptors:
-      - displayName: Affinity
+      - description: Affinity is applied to the pods created by the DaemonSet.
+        displayName: Affinity
         path: affinity
-      - displayName: Caching CPU limit
+      - description: CachingCpuLimit is the CPU limit for each cached image.
+        displayName: Caching CPU limit
         path: cachingCPULimit
-      - displayName: Caching CPU request
+      - description: CachingCpuRequest is the CPU request for each cached image.
+        displayName: Caching CPU request
         path: cachingCPURequest
-      - displayName: Caching internal hours
+      - description: |-
+          CachingIntervalHours is the number of hours between DaemonSet health
+          checks. Zero means no delay between checks.
+        displayName: Caching internal hours
         path: cachingIntervalHours
-      - displayName: Cache memory limit
+      - description: CachingMemoryLimit is the memory limit for each cached image.
+        displayName: Cache memory limit
         path: cachingMemoryLimit
-      - displayName: Caching memory request
+      - description: CachingMemoryRequest is the memory request for each cached image.
+        displayName: Caching memory request
         path: cachingMemoryRequest
       - displayName: ConfigMap name
         path: configMapName
@@ -51,15 +59,19 @@ spec:
         path: daemonsetName
       - displayName: Deployment name
         path: deploymentName
-      - displayName: ImagePull secrets
+      - description: ImagePullSecrets are the secrets the DaemonSet pods use to pull
+          images.
+        displayName: ImagePull secrets
         path: imagePullSecrets
       - displayName: ImagePull name
         path: imagePullerImage
       - displayName: Images to pull
         path: images
-      - displayName: NodeSelector
+      - description: NodeSelector is applied to the pods created by the DaemonSet.
+        displayName: NodeSelector
         path: nodeSelector
-      - displayName: Tolerations
+      - description: Tolerations are applied to the pods created by the DaemonSet.
+        displayName: Tolerations
         path: tolerations
       statusDescriptors:
       - displayName: Conditions
